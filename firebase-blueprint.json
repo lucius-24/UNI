@@ -1,0 +1,286 @@
+{
+  "entities": {
+    "VehicleState": {
+      "title": "VehicleState",
+      "description": "Real-time control state, PHEV telemetry, and BLE proximity key settings for the user's 2022 Changan UNI-K iDD.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "modelName": {
+          "type": "string",
+          "description": "Vehicle model name (e.g., 长安 UNI-K iDD 2022款)."
+        },
+        "plateNumber": {
+          "type": "string",
+          "description": "Vehicle license plate number."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Whether all vehicle doors are currently locked."
+        },
+        "climateOn": {
+          "type": "boolean",
+          "description": "Whether remote cabin climate control is active."
+        },
+        "targetTempC": {
+          "type": "integer",
+          "description": "Target cabin air conditioning temperature in Celsius (16-30)."
+        },
+        "cabinTempC": {
+          "type": "integer",
+          "description": "Current interior cabin temperature in Celsius."
+        },
+        "trunkOpen": {
+          "type": "boolean",
+          "description": "Whether the power tailgate is currently open."
+        },
+        "windowsClosed": {
+          "type": "boolean",
+          "description": "Whether all four side windows are closed."
+        },
+        "sunroofClosed": {
+          "type": "boolean",
+          "description": "Whether the panoramic sunroof is closed."
+        },
+        "chargingActive": {
+          "type": "boolean",
+          "description": "Whether PHEV traction battery charging is active."
+        },
+        "chargeLimitPercent": {
+          "type": "integer",
+          "description": "Target charge ceiling percentage (50-100)."
+        },
+        "evBatteryPercent": {
+          "type": "integer",
+          "description": "Current traction battery state of charge percentage (0-100)."
+        },
+        "evRangeKm": {
+          "type": "integer",
+          "description": "Estimated pure electric driving range in km (0-150)."
+        },
+        "fuelPercent": {
+          "type": "integer",
+          "description": "Current fuel tank level percentage (0-100)."
+        },
+        "totalRangeKm": {
+          "type": "integer",
+          "description": "Estimated combined hybrid driving range in km (0-1200)."
+        },
+        "driveMode": {
+          "type": "string",
+          "enum": ["EV", "HEV", "SAVE"],
+          "description": "Active Blue Whale iDD drive mode."
+        },
+        "odometerKm": {
+          "type": "integer",
+          "description": "Total vehicle mileage in kilometers."
+        },
+        "healthScore": {
+          "type": "integer",
+          "description": "Latest diagnostic vehicle health score (0-100)."
+        },
+        "bleAutoUnlockEnabled": {
+          "type": "boolean",
+          "description": "Whether Bluetooth LE proximity auto-unlock is enabled."
+        },
+        "bleAutoLockEnabled": {
+          "type": "boolean",
+          "description": "Whether Bluetooth LE walk-away auto-lock is enabled."
+        },
+        "bleWelcomeLightEnabled": {
+          "type": "boolean",
+          "description": "Whether BLE welcome lighting sequence is enabled."
+        },
+        "bleUnlockRssiThreshold": {
+          "type": "integer",
+          "description": "RSSI threshold in dBm for triggering BLE auto-unlock (-90 to -40)."
+        },
+        "boundBleDeviceName": {
+          "type": "string",
+          "description": "Name of the bound vehicle BLE key module."
+        },
+        "boundBleDeviceAddress": {
+          "type": "string",
+          "description": "MAC address of the bound vehicle BLE key module."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (submitted via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (submitted via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "modelName",
+        "plateNumber",
+        "locked",
+        "climateOn",
+        "targetTempC",
+        "cabinTempC",
+        "trunkOpen",
+        "windowsClosed",
+        "sunroofClosed",
+        "chargingActive",
+        "chargeLimitPercent",
+        "evBatteryPercent",
+        "evRangeKm",
+        "fuelPercent",
+        "totalRangeKm",
+        "driveMode",
+        "odometerKm",
+        "healthScore",
+        "bleAutoUnlockEnabled",
+        "bleAutoLockEnabled",
+        "bleWelcomeLightEnabled",
+        "bleUnlockRssiThreshold",
+        "boundBleDeviceName",
+        "boundBleDeviceAddress",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServiceAppointment": {
+      "title": "ServiceAppointment",
+      "description": "Vehicle repair and maintenance appointment record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "vehicleModel": {
+          "type": "string",
+          "description": "Vehicle model for the service appointment."
+        },
+        "serviceType": {
+          "type": "string",
+          "description": "Category of maintenance or repair service."
+        },
+        "serviceCenter": {
+          "type": "string",
+          "description": "Authorized service center name."
+        },
+        "scheduledDate": {
+          "type": "string",
+          "description": "Scheduled service date (YYYY-MM-DD)."
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Selected appointment time window."
+        },
+        "odometerKm": {
+          "type": "integer",
+          "description": "Vehicle odometer reading at booking."
+        },
+        "valetPickup": {
+          "type": "boolean",
+          "description": "Whether door-to-door pickup and drop-off valet is requested."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["BOOKED", "IN_SERVICE", "COMPLETED", "CANCELLED"],
+          "description": "Current appointment workflow status."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional issue description or customer request."
+        },
+        "estimatedCostCny": {
+          "type": "integer",
+          "description": "Estimated service fee in CNY."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation server timestamp (submitted via FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (submitted via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "vehicleModel",
+        "serviceType",
+        "serviceCenter",
+        "scheduledDate",
+        "timeSlot",
+        "odometerKm",
+        "valetPickup",
+        "status",
+        "estimatedCostCny",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UnlockLog": {
+      "title": "UnlockLog",
+      "description": "Immutable audit record of BLE proximity unlock/lock events and remote vehicle control commands.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "BLE_AUTO_UNLOCK",
+            "BLE_AUTO_LOCK",
+            "REMOTE_LOCK",
+            "REMOTE_UNLOCK",
+            "CLIMATE_TOGGLE",
+            "TRUNK_TOGGLE",
+            "FIND_CAR",
+            "DIAGNOSTIC_SCAN"
+          ],
+          "description": "Type of vehicle command or proximity event."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable summary of the event."
+        },
+        "rssiDbm": {
+          "type": "integer",
+          "description": "Measured BLE signal strength in dBm (-120 to 0), or 0 for non-BLE actions."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Event server timestamp (submitted via FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "actionType",
+        "summary",
+        "rssiDbm",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/VehicleState" },
+      "description": "User-owned vehicle state, PHEV telemetry, and BLE proximity preferences."
+    },
+    "/users/{userId}/serviceAppointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/ServiceAppointment" },
+      "description": "User-owned maintenance and repair appointments."
+    },
+    "/users/{userId}/unlockLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UnlockLog" },
+      "description": "User-owned immutable BLE proximity and remote vehicle control logs."
+    }
+  }
+}

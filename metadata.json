@@ -1,0 +1,6 @@
+{
+  "name": "引力智控车库",
+  "description": "面向2022款长安UNI-K iDD的智控车库应用，支持实时车况监测、蓝牙近场自动解锁、桌面小组件快捷控车与预约维修管理。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

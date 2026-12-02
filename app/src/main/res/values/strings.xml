@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">引力智控车库</string>
+    <string name="widget_name">UNI-K iDD 快捷控车</string>
+    <string name="widget_description">长安 UNI-K iDD 2022款碧空蓝桌面液态玻璃控车小组件，一键落锁解锁、空调、尾门与寻车</string>
+    <string name="vehicle_model_2022">长安 UNI-K iDD 2022款</string>
+    <string name="vehicle_powertrain_badge">蓝鲸 iDD · 碧空蓝</string>
+
+    <!-- Minimalist 3-Tab Navigation -->
+    <string name="nav_control">智控</string>
+    <string name="nav_telemetry">数据</string>
+    <string name="nav_ble_key">互联</string>
+
+    <!-- Widget Controls -->
+    <string name="widget_action_lock">已锁车</string>
+    <string name="widget_action_unlock">已解锁</string>
+    <string name="widget_action_climate">空调</string>
+    <string name="widget_action_trunk">尾门</string>
+    <string name="widget_action_find">寻车</string>
+
+    <!-- Controls & Status -->
+    <string name="status_locked">已落锁</string>
+    <string name="status_unlocked">已解锁</string>
+    <string name="action_pin_widget">添加桌面小组件</string>
+    <string name="action_diagnostic_scan">一键全车体检</string>
+    <string name="ble_permission_request">授予蓝牙权限以启用近场解锁</string>
+    <string name="ble_scan_start">扫描车辆蓝牙</string>
+    <string name="ble_scan_stop">停止扫描</string>
+</resources>

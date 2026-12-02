@@ -1,0 +1,223 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidVehicleState(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.modelName is string && data.modelName.size() >= 1 && data.modelName.size() <= 80 &&
+             data.plateNumber is string && data.plateNumber.size() >= 1 && data.plateNumber.size() <= 24 &&
+             data.locked is bool &&
+             data.climateOn is bool &&
+             data.targetTempC is int && data.targetTempC >= 16 && data.targetTempC <= 30 &&
+             data.cabinTempC is int && data.cabinTempC >= -20 && data.cabinTempC <= 65 &&
+             data.trunkOpen is bool &&
+             data.windowsClosed is bool &&
+             data.sunroofClosed is bool &&
+             data.chargingActive is bool &&
+             data.chargeLimitPercent is int && data.chargeLimitPercent >= 50 && data.chargeLimitPercent <= 100 &&
+             data.evBatteryPercent is int && data.evBatteryPercent >= 0 && data.evBatteryPercent <= 100 &&
+             data.evRangeKm is int && data.evRangeKm >= 0 && data.evRangeKm <= 150 &&
+             data.fuelPercent is int && data.fuelPercent >= 0 && data.fuelPercent <= 100 &&
+             data.totalRangeKm is int && data.totalRangeKm >= 0 && data.totalRangeKm <= 1200 &&
+             data.driveMode is string && data.driveMode.size() >= 2 && data.driveMode.size() <= 10 &&
+             data.driveMode in ['EV', 'HEV', 'SAVE'] &&
+             data.odometerKm is int && data.odometerKm >= 0 && data.odometerKm <= 999999 &&
+             data.healthScore is int && data.healthScore >= 0 && data.healthScore <= 100 &&
+             data.bleAutoUnlockEnabled is bool &&
+             data.bleAutoLockEnabled is bool &&
+             data.bleWelcomeLightEnabled is bool &&
+             data.bleUnlockRssiThreshold is int && data.bleUnlockRssiThreshold >= -90 && data.bleUnlockRssiThreshold <= -40 &&
+             data.boundBleDeviceName is string && data.boundBleDeviceName.size() <= 80 &&
+             data.boundBleDeviceAddress is string && data.boundBleDeviceAddress.size() <= 32 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceAppointment(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.vehicleModel is string && data.vehicleModel.size() >= 1 && data.vehicleModel.size() <= 80 &&
+             data.serviceType is string && data.serviceType.size() >= 1 && data.serviceType.size() <= 60 &&
+             data.serviceCenter is string && data.serviceCenter.size() >= 1 && data.serviceCenter.size() <= 100 &&
+             data.scheduledDate is string && data.scheduledDate.size() >= 1 && data.scheduledDate.size() <= 32 &&
+             data.timeSlot is string && data.timeSlot.size() >= 1 && data.timeSlot.size() <= 32 &&
+             data.odometerKm is int && data.odometerKm >= 0 && data.odometerKm <= 999999 &&
+             data.valetPickup is bool &&
+             data.status is string && data.status.size() >= 1 && data.status.size() <= 20 &&
+             data.status in ['BOOKED', 'IN_SERVICE', 'COMPLETED', 'CANCELLED'] &&
+             (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
+             data.estimatedCostCny is int && data.estimatedCostCny >= 0 && data.estimatedCostCny <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUnlockLog(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.actionType is string && data.actionType.size() >= 1 && data.actionType.size() <= 32 &&
+             data.actionType in [
+               'BLE_AUTO_UNLOCK',
+               'BLE_AUTO_LOCK',
+               'REMOTE_LOCK',
+               'REMOTE_UNLOCK',
+               'CLIMATE_TOGGLE',
+               'TRUNK_TOGGLE',
+               'FIND_CAR',
+               'DIAGNOSTIC_SCAN'
+             ] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 120 &&
+             data.rssiDbm is int && data.rssiDbm >= -120 && data.rssiDbm <= 0 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidStatusTransition(prevStatus, nextStatus) {
+      return (prevStatus == 'BOOKED' && nextStatus in ['IN_SERVICE', 'COMPLETED', 'CANCELLED']) ||
+             (prevStatus == 'IN_SERVICE' && nextStatus in ['COMPLETED', 'CANCELLED']);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId}/vehicles/{vehicleId} {
+      allow get: if isOwner(userId) && isValidId(vehicleId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(vehicleId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'modelName', 'plateNumber', 'locked', 'climateOn',
+                         'targetTempC', 'cabinTempC', 'trunkOpen', 'windowsClosed', 'sunroofClosed',
+                         'chargingActive', 'chargeLimitPercent', 'evBatteryPercent', 'evRangeKm',
+                         'fuelPercent', 'totalRangeKm', 'driveMode', 'odometerKm', 'healthScore',
+                         'bleAutoUnlockEnabled', 'bleAutoLockEnabled', 'bleWelcomeLightEnabled',
+                         'bleUnlockRssiThreshold', 'boundBleDeviceName', 'boundBleDeviceAddress',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'modelName', 'plateNumber', 'locked', 'climateOn',
+                         'targetTempC', 'cabinTempC', 'trunkOpen', 'windowsClosed', 'sunroofClosed',
+                         'chargingActive', 'chargeLimitPercent', 'evBatteryPercent', 'evRangeKm',
+                         'fuelPercent', 'totalRangeKm', 'driveMode', 'odometerKm', 'healthScore',
+                         'bleAutoUnlockEnabled', 'bleAutoLockEnabled', 'bleWelcomeLightEnabled',
+                         'bleUnlockRssiThreshold', 'boundBleDeviceName', 'boundBleDeviceAddress',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidVehicleState(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(vehicleId) &&
+                       isValidVehicleState(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action: Remote Vehicle Controls & Telemetry Updates
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'locked', 'climateOn', 'targetTempC', 'cabinTempC', 'trunkOpen',
+                           'windowsClosed', 'sunroofClosed', 'chargingActive', 'chargeLimitPercent',
+                           'evBatteryPercent', 'evRangeKm', 'fuelPercent', 'totalRangeKm',
+                           'driveMode', 'odometerKm', 'healthScore', 'plateNumber', 'updatedAt'
+                         ]) ||
+                         // Action: BLE Proximity Key Settings & Pairing
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bleAutoUnlockEnabled', 'bleAutoLockEnabled', 'bleWelcomeLightEnabled',
+                           'bleUnlockRssiThreshold', 'boundBleDeviceName', 'boundBleDeviceAddress',
+                           'locked', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(vehicleId);
+    }
+
+    match /users/{userId}/serviceAppointments/{appointmentId} {
+      allow get: if isOwner(userId) && isValidId(appointmentId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(appointmentId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'vehicleModel', 'serviceType', 'serviceCenter',
+                         'scheduledDate', 'timeSlot', 'odometerKm', 'valetPickup',
+                         'status', 'estimatedCostCny', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'vehicleModel', 'serviceType', 'serviceCenter',
+                         'scheduledDate', 'timeSlot', 'odometerKm', 'valetPickup',
+                         'status', 'notes', 'estimatedCostCny', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().status == 'BOOKED' &&
+                       isValidServiceAppointment(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(appointmentId) &&
+                       isValidServiceAppointment(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       !(existing().status in ['COMPLETED', 'CANCELLED']) && (
+                         // Action: Progress or cancel appointment status
+                         (
+                           isValidStatusTransition(existing().status, incoming().status) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         ) ||
+                         // Action: Edit booking details while still BOOKED
+                         (
+                           existing().status == 'BOOKED' &&
+                           incoming().status == 'BOOKED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'serviceType', 'serviceCenter', 'scheduledDate', 'timeSlot',
+                             'odometerKm', 'valetPickup', 'notes', 'estimatedCostCny', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(appointmentId);
+    }
+
+    match /users/{userId}/unlockLogs/{logId} {
+      allow get: if isOwner(userId) && isValidId(logId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(logId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'actionType', 'summary', 'rssiDbm', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'actionType', 'summary', 'rssiDbm', 'createdAt'
+                       ]) &&
+                       isValidUnlockLog(incoming(), userId);
+
+      // Audit logs are immutable after creation
+      allow update: if false;
+
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}
