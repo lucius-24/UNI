@@ -111,7 +111,6 @@ data class VehicleState(
     val id: String = DEFAULT_VEHICLE_ID,
     val modelName: String = "长安 UNI-K iDD 2022款",
     val plateNumber: String = "渝A·D8862",
-    val vinCode: String = "LS4ASE2E2ND088621",
     val paintColorId: String = OfficialCarPaint.AZURE_BLUE.id,
     val locked: Boolean = true,
     val climateOn: Boolean = false,
@@ -123,7 +122,6 @@ data class VehicleState(
     val chargingActive: Boolean = false,
     val chargeLimitPercent: Long = 90L,
     val evBatteryPercent: Long = 86L,
-    val actualSocPercent: Int? = null,
     val evRangeKm: Long = 112L,
     val fuelPercent: Long = 74L,
     val totalRangeKm: Long = 886L,
@@ -133,7 +131,6 @@ data class VehicleState(
     val oilLifePercent: Int = 78,
     val battery12vVolts: Float = 12.7f,
     val healthScore: Long = 98L,
-    val lastSyncTimeLabel: String = "14:20",
     val bleAutoUnlockEnabled: Boolean = true,
     val bleAutoLockEnabled: Boolean = true,
     val bleWelcomeLightEnabled: Boolean = true,
@@ -157,20 +154,26 @@ data class UnlockLog(
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
+internal const val TIRE_REMINDER_MIN_KPA = 230
+internal const val TIRE_REMINDER_MAX_KPA = 280
+internal val tireReminderRange = "App 提示 ${TIRE_REMINDER_MIN_KPA / 100.0}–${TIRE_REMINDER_MAX_KPA / 100.0} bar"
+
 data class TireStatus(
     val positionLabel: String,
     val pressureBar: Float,
     val tempC: Int
 ) {
-    val isHigh: Boolean get() = pressureBar > 2.8f
-    val isLow: Boolean get() = pressureBar < 2.3f
+    val isHigh: Boolean get() = pressureBar > TIRE_REMINDER_MAX_KPA / 100f
+    val isLow: Boolean get() = pressureBar < TIRE_REMINDER_MIN_KPA / 100f
     val healthy: Boolean get() = !isHigh && !isLow
 }
 
 enum class DiagnosticStatus(val labelZh: String) {
     NORMAL("正常"),
     HIGH("偏高"),
-    WARNING("异常")
+    WARNING("异常"),
+    UNKNOWN("待读取"),
+    OBSERVED("有读数")
 }
 
 data class DiagnosticItem(

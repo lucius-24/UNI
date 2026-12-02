@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.telemetry.VehicleDataViewModel
+import com.example.ui.screens.tireReadings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -81,6 +83,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -121,7 +127,8 @@ enum class GarageTab(
 
 @Composable
 fun MainAppScaffold(
-    viewModel: GarageViewModel
+    viewModel: GarageViewModel,
+    realVehicle: VehicleDataViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(GarageTab.CONTROL) }
     var showDemoBanner by rememberSaveable { mutableStateOf(true) }
@@ -135,7 +142,8 @@ fun MainAppScaffold(
     val bleState by viewModel.bleState.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
     val findCarFlashActive by viewModel.findCarFlashActive.collectAsStateWithLifecycle()
-    val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val readings by realVehicle.state.collectAsStateWithLifecycle()
+    val tires = readings.tireReadings(viewModel.tireStatuses)
     val diagnosticScanning by viewModel.diagnosticScanning.collectAsStateWithLifecycle()
     val diagnosticProgress by viewModel.diagnosticProgress.collectAsStateWithLifecycle()
     val diagnosticItems by viewModel.diagnosticItems.collectAsStateWithLifecycle()
@@ -152,6 +160,9 @@ fun MainAppScaffold(
     LiquidGlassBackdrop {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useNavRail = maxWidth >= 700.dp
+            val dockOcclusionPx = with(LocalDensity.current) {
+                if (useNavRail) 0f else 72.dp.toPx() + WindowInsets.navigationBars.getBottom(this)
+            }
 
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavRail) {
@@ -230,7 +241,11 @@ fun MainAppScaffold(
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = "当前为演示模式，部分控车操作为模拟演示",
+                                        text = when {
+                                            readings.connected -> "实车数据已连接，控车操作为模拟演示"
+                                            readings.restoring -> "正在恢复实车车况"
+                                            else -> "未连接实车，当前显示演示车况"
+                                        },
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                         color = AzurePrimary,
                                         maxLines = 1,
@@ -275,6 +290,11 @@ fun MainAppScaffold(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .drawWithContent {
+                                    clipRect(bottom = (size.height - dockOcclusionPx).coerceAtLeast(0f)) {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                }
                         ) {
                             HorizontalPager(
                                 state = pagerState,
@@ -285,10 +305,10 @@ fun MainAppScaffold(
                                 when (GarageTab.entries[page]) {
                                     GarageTab.CONTROL -> ControlHubScreen(
                                         vehicle = vehicle,
-                                        tires = viewModel.tireStatuses,
-                                        bleState = bleState,
+                                        tires = tires,
                                         findCarFlashActive = findCarFlashActive,
-                                        refreshing = refreshing,
+                                        readings = readings,
+                                        realVehicle = realVehicle,
                                         onUpdatePlateNumber = viewModel::updatePlateNumber,
                                         onSelectPaintColor = viewModel::updatePaintColor,
                                         onToggleLock = viewModel::toggleLock,
@@ -299,16 +319,13 @@ fun MainAppScaffold(
                                         onToggleCharging = viewModel::toggleCharging,
                                         onSelectDriveMode = viewModel::setDriveMode,
                                         onTriggerFindCar = viewModel::triggerFindCar,
-                                        onRefreshStatus = viewModel::refreshVehicleStatus,
-                                        onToggleBleScan = viewModel::toggleBleScanning,
-                                        onUnbindBleDevice = viewModel::unbindBleDevice,
                                         onNavigateToTelemetry = { selectedTab = GarageTab.TELEMETRY },
-                                        onNavigateToBle = { selectedTab = GarageTab.BLE_KEY }
                                     )
 
                                     GarageTab.TELEMETRY -> TelemetryScreen(
                                         vehicle = vehicle,
-                                        tires = viewModel.tireStatuses,
+                                        readings = readings,
+                                        tires = tires,
                                         diagnosticItems = diagnosticItems,
                                         diagnosticScanning = diagnosticScanning,
                                         diagnosticProgress = diagnosticProgress,
@@ -317,15 +334,11 @@ fun MainAppScaffold(
 
                                     GarageTab.BLE_KEY -> BleKeyScreen(
                                         vehicle = vehicle,
+                                        readings = readings,
                                         bleState = bleState,
                                         requiredPermissions = viewModel.bleManager.requiredPermissions(),
                                         unlockLogs = unlockLogs,
-                                        findCarFlashActive = findCarFlashActive,
                                         widgetPinnedOnDesktop = widgetPinnedOnDesktop,
-                                        onToggleLock = viewModel::toggleLock,
-                                        onToggleClimate = viewModel::toggleClimate,
-                                        onToggleTrunk = viewModel::toggleTrunk,
-                                        onTriggerFindCar = viewModel::triggerFindCar,
                                         onPinWidget = viewModel::pinDesktopWidget,
                                         onPermissionsUpdated = viewModel::onBlePermissionsUpdated,
                                         onToggleScan = viewModel::toggleBleScanning,
@@ -354,7 +367,7 @@ fun MainAppScaffold(
                                     Brush.verticalGradient(
                                         colorStops = arrayOf(
                                             0.0f to Color.Transparent,
-                                            0.38f to Color(0x99E8EEFF),
+                                            0.33f to DockBottomScrimEnd,
                                             1.0f to DockBottomScrimEnd
                                         )
                                     )

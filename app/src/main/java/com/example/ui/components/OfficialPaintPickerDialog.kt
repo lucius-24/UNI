@@ -46,10 +46,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.OfficialCarPaint
@@ -111,7 +111,6 @@ fun OfficialPaintPickerDialog(
                             ambientColor = AzurePrimary.copy(alpha = 0.20f)
                         )
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFFD5E5FA))
                         .border(1.dp, Color(0xB8FFFFFF), RoundedCornerShape(18.dp))
                 ) {
                     Crossfade(
@@ -127,25 +126,31 @@ fun OfficialPaintPickerDialog(
                         )
                     }
 
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, Color.Transparent, Color(0xB80B1524))
+                                )
+                            )
+                    )
+
                     Row(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(10.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xE8FFFFFF))
-                            .border(1.dp, Color.White, CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .align(Alignment.BottomStart)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         MetallicPaintOrb(
                             paint = previewPaint,
-                            sizeDp = 11f
+                            sizeDp = 12f
                         )
                         Text(
                             text = "${previewPaint.labelZh} · ${previewPaint.finishLabelZh}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

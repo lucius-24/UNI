@@ -13,6 +13,7 @@ import com.example.model.DriveMode
 import com.example.model.OfficialCarPaint
 import com.example.model.ScannedBleDevice
 import com.example.model.TireStatus
+import com.example.model.tireReminderRange
 import com.example.model.UnlockActionType
 import com.example.model.UnlockLog
 import com.example.model.VehicleState
@@ -45,8 +46,6 @@ class GarageViewModel(
     private val _findCarFlashActive = MutableStateFlow(false)
     val findCarFlashActive: StateFlow<Boolean> = _findCarFlashActive.asStateFlow()
 
-    private val _refreshing = MutableStateFlow(false)
-    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
     private val _diagnosticScanning = MutableStateFlow(false)
     val diagnosticScanning: StateFlow<Boolean> = _diagnosticScanning.asStateFlow()
@@ -265,20 +264,6 @@ class GarageViewModel(
 
     // --- Vehicle Status Refresh & Diagnostic Scan ---
 
-    fun refreshVehicleStatus() {
-        if (_refreshing.value) return
-        viewModelScope.launch {
-            _refreshing.value = true
-            delay(450L)
-            val nowLabel = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            updateVehicle { it.copy(lastSyncTimeLabel = nowLabel) }
-            _diagnosticItems.value = buildDiagnosticItems(_vehicleState.value)
-            bleManager.refreshEnvironmentStatus()
-            _refreshing.value = false
-            showFeedback("车况已同步（$nowLabel）")
-        }
-    }
-
     fun runDiagnosticScan() {
         if (_diagnosticScanning.value) return
         viewModelScope.launch {
@@ -294,11 +279,9 @@ class GarageViewModel(
             val hasAlert = items.any { !it.healthy }
             val score = if (hasAlert) 96L else 98L
             updateVehicle { it.copy(healthScore = score) }
-            appendLog(UnlockActionType.DIAGNOSTIC_SCAN, "全车 6 大系统体检完成 · ${score}分")
+            appendLog(UnlockActionType.DIAGNOSTIC_SCAN, "模拟全车体检完成")
             _diagnosticScanning.value = false
-            showFeedback(
-                if (hasAlert) "全车体检完成：部分轮胎胎压偏高，建议关注" else "全车体检完成：状态极佳"
-            )
+            showFeedback("模拟体检完成，胎压和电压见最近车况")
         }
     }
 
@@ -367,13 +350,13 @@ class GarageViewModel(
         val tpmsDetail = when {
             lowTires.isNotEmpty() -> {
                 val labels = lowTires.joinToString("、") { it.positionLabel }
-                "$labels 低于标准 2.3–2.8 bar"
+                "$labels 低于提示范围（$tireReminderRange）"
             }
             highTires.isNotEmpty() -> {
                 val labels = highTires.joinToString("、") { it.positionLabel }
-                "$labels 高于标准 2.3–2.8 bar"
+                "$labels 高于提示范围（$tireReminderRange）"
             }
-            else -> "四轮胎压处于标准 2.3–2.8 bar 区间"
+            else -> "四轮胎压处于提示范围（$tireReminderRange）"
         }
         val voltageText = String.format(Locale.US, "%.1f", vehicle.battery12vVolts)
 

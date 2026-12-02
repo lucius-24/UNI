@@ -16,8 +16,8 @@ android {
     applicationId = "com.unikidd.garage"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 18
+    versionName = "2.16"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

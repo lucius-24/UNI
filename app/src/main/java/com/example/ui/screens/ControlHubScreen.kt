@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.telemetry.VehicleDataState
+import com.example.telemetry.VehicleDataViewModel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
@@ -10,7 +12,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -49,7 +50,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AcUnit
-import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
@@ -101,11 +102,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.model.BleProximityZone
-import com.example.model.BleScannerState
 import com.example.model.DriveMode
 import com.example.model.OfficialCarPaint
-import com.example.model.TireStatus
 import com.example.model.VehicleState
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
@@ -137,12 +135,12 @@ private val ALL_CN_PROVINCES = listOf(
 )
 
 @Composable
-fun ControlHubScreen(
+internal fun ControlHubScreen(
     vehicle: VehicleState,
-    tires: List<TireStatus>,
-    bleState: BleScannerState,
+    tires: List<TireReading>,
     findCarFlashActive: Boolean,
-    refreshing: Boolean,
+    readings: VehicleDataState,
+    realVehicle: VehicleDataViewModel,
     onUpdatePlateNumber: (String) -> Unit,
     onSelectPaintColor: (OfficialCarPaint) -> Unit,
     onToggleLock: () -> Unit,
@@ -153,19 +151,17 @@ fun ControlHubScreen(
     onToggleCharging: () -> Unit,
     onSelectDriveMode: (DriveMode) -> Unit,
     onTriggerFindCar: () -> Unit,
-    onRefreshStatus: () -> Unit,
-    onToggleBleScan: () -> Unit,
-    onUnbindBleDevice: () -> Unit,
     onNavigateToTelemetry: () -> Unit,
-    onNavigateToBle: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     val currentDriveMode = DriveMode.fromRaw(vehicle.driveMode)
     val currentPaint = OfficialCarPaint.fromId(vehicle.paintColorId)
-    val inUnlockRange = bleState.zone == BleProximityZone.UNLOCK_ZONE
     var showPlateDialog by remember { mutableStateOf(false) }
     var showPaintDialog by remember { mutableStateOf(false) }
-    var showConnectionDialog by remember { mutableStateOf(false) }
+    var showReadingsDialog by remember { mutableStateOf(false) }
+    val canRefresh = readings.connected && !readings.paused &&
+        (readings.vehicleCount <= 1 || readings.selected >= 0)
+    val refreshOrConnect: () -> Unit = { if (canRefresh) realVehicle.refresh() else showReadingsDialog = true }
 
     if (showPlateDialog) {
         EditPlateDialog(
@@ -189,20 +185,9 @@ fun ControlHubScreen(
         )
     }
 
-    if (showConnectionDialog) {
-        VehicleConnectionDialog(
-            vehicle = vehicle,
-            bleState = bleState,
-            refreshing = refreshing,
-            onDismiss = { showConnectionDialog = false },
-            onToggleBleScan = onToggleBleScan,
-            onRefreshStatus = onRefreshStatus,
-            onUnbindBleDevice = onUnbindBleDevice,
-            onOpenBleTab = {
-                showConnectionDialog = false
-                onNavigateToBle()
-            }
-        )
+    if (showReadingsDialog) {
+        VehicleConnectionDialog(readings, realVehicle, onDismiss = { showReadingsDialog = false })
+
     }
 
     Column(
@@ -276,7 +261,7 @@ fun ControlHubScreen(
                         }
 
                         Text(
-                            text = "· ${vehicle.odometerKm} km",
+                            text = "· " + readings.baseReading("totalOdometer", "${vehicle.odometerKm} km"),
                             style = MaterialTheme.typography.labelMedium,
                             color = InkSecondary
                         )
@@ -284,10 +269,9 @@ fun ControlHubScreen(
                 }
 
                 LiquidGlassPill(
-                    active = inUnlockRange,
-                    accentColor = if (inUnlockRange) SignalEmerald else AzurePrimary,
-                    onClick = { showConnectionDialog = true },
-                    modifier = Modifier.testTag("hero_ble_pill")
+                    accentColor = AzurePrimary,
+                    onClick = { showReadingsDialog = true },
+                    modifier = Modifier.testTag("hero_vehicle_management")
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -295,19 +279,15 @@ fun ControlHubScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.BluetoothConnected,
-                            contentDescription = "车辆连接管理",
-                            tint = if (inUnlockRange) SignalEmerald else AzurePrimary,
+                            imageVector = Icons.Filled.ManageAccounts,
+                            contentDescription = null,
+                            tint = AzurePrimary,
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = when {
-                                inUnlockRange -> "近场已连"
-                                bleState.scanning -> "感应中"
-                                else -> "蓝牙钥匙"
-                            },
+                            text = "车辆管理",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (inUnlockRange) SignalEmerald else InkPrimary,
+                            color = InkPrimary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -317,6 +297,7 @@ fun ControlHubScreen(
             // Compact Framed Vehicle Card (164.dp sleek height) with Official Paint Customizer
             CompactVehicleCard(
                 vehicle = vehicle,
+                readings = readings,
                 paint = currentPaint,
                 findCarFlashActive = findCarFlashActive,
                 onOpenPaintPicker = { showPaintDialog = true }
@@ -329,7 +310,11 @@ fun ControlHubScreen(
             ) {
                 QuickActionGlassButton(
                     icon = if (vehicle.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                    label = if (vehicle.locked) "已落锁" else "已解锁",
+                    label = when (val lock = readings.lockReading(vehicle.locked)) {
+                        "门锁状态不完整" -> "门锁未知"
+                        "有车门已解锁" -> "有门未锁"
+                        else -> lock
+                    },
                     active = !vehicle.locked,
                     accentColor = if (vehicle.locked) AzurePrimary else SignalEmerald,
                     testTag = "control_lock_tile",
@@ -347,7 +332,7 @@ fun ControlHubScreen(
                 )
                 QuickActionGlassButton(
                     painter = painterResource(id = R.drawable.ic_widget_trunk),
-                    label = if (vehicle.trunkOpen) "尾门开" else "尾门",
+                    label = readings.openingReading("trunk", "尾门", !vehicle.trunkOpen),
                     active = vehicle.trunkOpen,
                     accentColor = AzurePrimary,
                     testTag = "control_trunk_tile",
@@ -380,15 +365,16 @@ fun ControlHubScreen(
             // Unified Minimalist Energy & Sliding Liquid Drive Mode Card
             MinimalEnergyGlassCard(
                 vehicle = vehicle,
+                readings = readings,
                 currentMode = currentDriveMode,
                 onSelectDriveMode = onSelectDriveMode
             )
 
             // Compact Single-Row Sync Timestamp & Refresh Strip
             SyncStatusCompactBar(
-                lastSyncTimeLabel = vehicle.lastSyncTimeLabel,
-                refreshing = refreshing,
-                onRefresh = onRefreshStatus
+                status = readings.syncStatusLabel(),
+                refreshing = readings.busy,
+                onRefresh = refreshOrConnect
             )
 
             // Secondary Controls Row (Windows + Smart Charging)
@@ -399,7 +385,7 @@ fun ControlHubScreen(
                 CompactSecondaryTile(
                     icon = Icons.Filled.Window,
                     title = "车窗天窗",
-                    status = if (vehicle.windowsClosed) "全车已关" else "透气开启",
+                    status = readings.windowsStatus(vehicle.windowsClosed),
                     active = !vehicle.windowsClosed,
                     accentColor = CobaltAccent,
                     testTag = "control_windows_tile",
@@ -409,7 +395,8 @@ fun ControlHubScreen(
                 CompactSecondaryTile(
                     icon = Icons.Filled.ElectricBolt,
                     title = "智慧充电",
-                    status = if (vehicle.chargingActive) "充电中 · ${vehicle.chargeLimitPercent}%" else "当前 ${vehicle.evBatteryPercent}%",
+                    status = readings.soc.value?.let { "实际电量 $it%" }
+                        ?: if (vehicle.chargingActive) "模拟充电中" else "充电设置 · 模拟",
                     active = vehicle.chargingActive,
                     accentColor = SignalEmerald,
                     testTag = "control_charge_tile",
@@ -436,7 +423,7 @@ fun ControlHubScreen(
 
 @Composable
 private fun SyncStatusCompactBar(
-    lastSyncTimeLabel: String,
+    status: String,
     refreshing: Boolean,
     onRefresh: () -> Unit
 ) {
@@ -470,10 +457,10 @@ private fun SyncStatusCompactBar(
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(SignalEmerald)
+                    .background(if (status.endsWith("已同步")) SignalEmerald else InkMuted)
             )
             Text(
-                text = "$lastSyncTimeLabel 已同步",
+                text = status,
                 style = MaterialTheme.typography.labelMedium,
                 color = InkSecondary,
                 maxLines = 1
@@ -515,223 +502,13 @@ private fun SyncStatusCompactBar(
 }
 
 @Composable
-private fun VehicleConnectionDialog(
-    vehicle: VehicleState,
-    bleState: BleScannerState,
-    refreshing: Boolean,
-    onDismiss: () -> Unit,
-    onToggleBleScan: () -> Unit,
-    onRefreshStatus: () -> Unit,
-    onUnbindBleDevice: () -> Unit,
-    onOpenBleTab: () -> Unit
-) {
-    val inRange = bleState.zone == BleProximityZone.UNLOCK_ZONE
-    val hasBound = vehicle.boundBleDeviceAddress.isNotBlank()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xF5F4F9FF),
-        titleContentColor = InkPrimary,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (inRange) SignalEmerald.copy(alpha = 0.16f) else AzureContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BluetoothConnected,
-                        contentDescription = null,
-                        tint = if (inRange) SignalEmerald else AzurePrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-                Column {
-                    Text(
-                        text = "车辆连接管理",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${vehicle.plateNumber} · ${vehicle.modelName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkSecondary
-                    )
-                }
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Connection Summary Box
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xCCFFFFFF))
-                        .border(1.dp, GlassBorderSolid, RoundedCornerShape(16.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "蓝牙近场状态",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InkSecondary
-                        )
-                        Text(
-                            text = bleState.zone.labelZh,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (inRange) SignalEmerald else AzurePrimary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "绑定信标",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InkSecondary
-                        )
-                        Text(
-                            text = if (hasBound) vehicle.boundBleDeviceName.ifBlank { vehicle.boundBleDeviceAddress } else "未绑定",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InkPrimary,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "车况同步",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = InkSecondary
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = null,
-                                tint = SignalEmerald,
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "${vehicle.lastSyncTimeLabel} 已同步",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = InkPrimary
-                            )
-                        }
-                    }
-                }
-
-                // Quick Actions inside Connection Dialog
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = onToggleBleScan,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AzureContainer,
-                            contentColor = AzurePrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .testTag("dialog_toggle_ble_scan_button")
-                    ) {
-                        Text(
-                            text = if (bleState.scanning) "停止感应" else "开启感应",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Button(
-                        onClick = onRefreshStatus,
-                        enabled = !refreshing,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AzureContainer,
-                            contentColor = AzurePrimary
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp)
-                            .testTag("dialog_refresh_connection_button")
-                    ) {
-                        Text(
-                            text = if (refreshing) "同步中…" else "立即同步",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                if (hasBound) {
-                    TextButton(
-                        onClick = onUnbindBleDevice,
-                        modifier = Modifier
-                            .align(Alignment.End)
-                            .testTag("dialog_unbind_ble_button")
-                    ) {
-                        Text(
-                            text = "解除当前蓝牙信标绑定",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = CrimsonAlert
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onOpenBleTab,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AzurePrimary,
-                    contentColor = Color.White
-                ),
-                modifier = Modifier.testTag("dialog_open_ble_tab_button")
-            ) {
-                Text("高级蓝牙设置", fontWeight = FontWeight.SemiBold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("关闭", color = InkSecondary)
-            }
-        }
-    )
-}
-
-@Composable
 private fun VehicleGlanceGlassCard(
     vehicle: VehicleState,
-    tires: List<TireStatus>,
+    tires: List<TireReading>,
     onNavigateToTelemetry: () -> Unit
 ) {
-    val hasHighTire = tires.any { it.isHigh }
-    val hasLowTire = tires.any { it.isLow }
+    val hasHighTire = tires.any { it.status == TirePressureStatus.HIGH }
+    val hasLowTire = tires.any { it.status == TirePressureStatus.LOW }
 
     LiquidGlassCard(
         cornerRadius = 24.dp,
@@ -797,7 +574,7 @@ private fun VehicleGlanceGlassCard(
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "健康 ${vehicle.healthScore}分",
+                            text = "健康 ${vehicle.healthScore}分 · 演示",
                             style = MaterialTheme.typography.labelSmall,
                             color = SignalEmerald,
                             fontWeight = FontWeight.SemiBold
@@ -818,18 +595,18 @@ private fun VehicleGlanceGlassCard(
             ) {
                 tires.take(4).forEach { tire ->
                     val valueColor = when {
-                        tire.isLow -> CrimsonAlert
-                        tire.isHigh -> AmberFuel
+                        (tire.status == TirePressureStatus.LOW) -> CrimsonAlert
+                        (tire.status == TirePressureStatus.HIGH) -> AmberFuel
                         else -> InkPrimary
                     }
                     val pillBg = when {
-                        tire.isLow -> CrimsonAlert.copy(alpha = 0.08f)
-                        tire.isHigh -> AmberContainer.copy(alpha = 0.72f)
+                        (tire.status == TirePressureStatus.LOW) -> CrimsonAlert.copy(alpha = 0.08f)
+                        (tire.status == TirePressureStatus.HIGH) -> AmberContainer.copy(alpha = 0.72f)
                         else -> Color(0x88FFFFFF)
                     }
                     val pillBorder = when {
-                        tire.isLow -> CrimsonAlert.copy(alpha = 0.28f)
-                        tire.isHigh -> AmberFuel.copy(alpha = 0.35f)
+                        (tire.status == TirePressureStatus.LOW) -> CrimsonAlert.copy(alpha = 0.28f)
+                        (tire.status == TirePressureStatus.HIGH) -> AmberFuel.copy(alpha = 0.35f)
                         else -> GlassBorderSolid
                     }
 
@@ -851,7 +628,7 @@ private fun VehicleGlanceGlassCard(
                             softWrap = false
                         )
                         Text(
-                            text = String.format(Locale.US, "%.1f bar", tire.pressureBar),
+                            text = tire.pressureText,
                             style = MaterialTheme.typography.labelLarge,
                             color = valueColor,
                             fontWeight = FontWeight.Bold,
@@ -985,20 +762,14 @@ private fun EditPlateDialog(
 @Composable
 private fun CompactVehicleCard(
     vehicle: VehicleState,
+    readings: VehicleDataState,
     paint: OfficialCarPaint,
     findCarFlashActive: Boolean,
     onOpenPaintPicker: () -> Unit
 ) {
-    val animatedCabinTemp by animateIntAsState(
-        targetValue = vehicle.cabinTempC.toInt(),
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "cabin_temp_anim"
-    )
-    val animatedRange by animateIntAsState(
-        targetValue = vehicle.totalRangeKm.toInt(),
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "range_anim"
-    )
+    val range = readings.energyMetrics().displayRangeKm ?: vehicle.totalRangeKm.toDouble().takeIf { readings.showSampleReadings }
+    val lock = readings.lockReading(vehicle.locked)
+    val cabinTemp = readings.baseReading("vehicleTemperature", "${vehicle.cabinTempC} °C")
 
     LiquidGlassCard(
         cornerRadius = 24.dp,
@@ -1102,7 +873,7 @@ private fun CompactVehicleCard(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     val dotColor by animateColorAsState(
-                        targetValue = if (vehicle.locked) AzurePrimary else SignalEmerald,
+                        targetValue = if (lock == "四门已锁" || lock == "已落锁") AzurePrimary else InkMuted,
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                         label = "lock_dot"
                     )
@@ -1113,7 +884,7 @@ private fun CompactVehicleCard(
                             .background(dotColor)
                     )
                     Text(
-                        text = if (vehicle.locked) "已落锁 · 车内 ${animatedCabinTemp}°C" else "已解锁 · 车内 ${animatedCabinTemp}°C",
+                        text = "$lock · 车内 $cabinTemp",
                         style = MaterialTheme.typography.labelLarge,
                         color = InkPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -1122,7 +893,7 @@ private fun CompactVehicleCard(
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        text = "$animatedRange",
+                        text = range.asQuantity(),
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
@@ -1131,7 +902,7 @@ private fun CompactVehicleCard(
                     )
                     Spacer(Modifier.width(3.dp))
                     Text(
-                        text = "km",
+                        text = if (range == null) "" else "km",
                         style = MaterialTheme.typography.labelSmall,
                         color = InkSecondary,
                         modifier = Modifier.padding(bottom = 2.dp)
@@ -1227,16 +998,18 @@ private fun QuickActionGlassButton(
 @Composable
 private fun MinimalEnergyGlassCard(
     vehicle: VehicleState,
+    readings: VehicleDataState,
     currentMode: DriveMode,
     onSelectDriveMode: (DriveMode) -> Unit
 ) {
+    val metrics = readings.energyMetrics()
     val evProgress by animateFloatAsState(
-        targetValue = (vehicle.evBatteryPercent.coerceIn(0, 100) / 100f),
+        targetValue = if (readings.showSampleReadings) vehicle.evBatteryPercent.coerceIn(0, 100) / 100f else metrics.electricProgress,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "ev_progress"
     )
     val fuelProgress by animateFloatAsState(
-        targetValue = (vehicle.fuelPercent.coerceIn(0, 100) / 100f),
+        targetValue = if (readings.showSampleReadings) vehicle.fuelPercent.coerceIn(0, 100) / 100f else metrics.fuelProgress,
         animationSpec = spring(stiffness = Spring.StiffnessLow),
         label = "fuel_progress"
     )
@@ -1270,17 +1043,12 @@ private fun MinimalEnergyGlassCard(
                             )
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                text = "纯电 ${vehicle.evRangeKm}km",
+                                text = "纯电 " + readings.electricRange(vehicle.evRangeKm),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = InkSecondary
                             )
                         }
-                        Text(
-                            text = "${vehicle.evBatteryPercent}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AzurePrimary,
-                            fontWeight = FontWeight.Bold
-                        )
+
                     }
                     Spacer(Modifier.height(7.dp))
                     Box(
@@ -1300,6 +1068,17 @@ private fun MinimalEnergyGlassCard(
                                 )
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (readings.showSampleReadings) "续航占比 ${vehicle.evBatteryPercent}%" else metrics.electricShareText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AzurePrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!readings.showSampleReadings) {
+                        Text(metrics.electricCapacityText,
+                            style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    }
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
@@ -1317,17 +1096,12 @@ private fun MinimalEnergyGlassCard(
                             )
                             Spacer(Modifier.width(3.dp))
                             Text(
-                                text = "燃油 ${vehicle.fuelRangeKm}km",
+                                text = "燃油 " + readings.baseReading("remainedOilMile", "${vehicle.fuelRangeKm} km"),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = InkSecondary
                             )
                         }
-                        Text(
-                            text = "${vehicle.fuelPercent}%",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AmberFuel,
-                            fontWeight = FontWeight.Bold
-                        )
+
                     }
                     Spacer(Modifier.height(7.dp))
                     Box(
@@ -1347,6 +1121,17 @@ private fun MinimalEnergyGlassCard(
                                 )
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (readings.showSampleReadings) "油量估算 ${vehicle.fuelPercent}%" else metrics.fuelShareText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = AmberFuel,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!readings.showSampleReadings) {
+                        Text(metrics.fuelTankText,
+                            style = MaterialTheme.typography.labelSmall, color = InkSecondary)
+                    }
                 }
             }
 
@@ -1357,13 +1142,13 @@ private fun MinimalEnergyGlassCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (vehicle.actualSocPercent != null) {
-                        "实际电量 (SOC) ${vehicle.actualSocPercent}%"
+                    text = if (readings.soc.value != null) {
+                        "实际电量 (SOC) ${readings.soc.value}%"
                     } else {
                         "实际电量 (SOC) · 暂未收到读数"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                    color = if (vehicle.actualSocPercent != null) InkSecondary else InkMuted,
+                    color = if (readings.soc.value != null) InkSecondary else InkMuted,
                     maxLines = 1
                 )
                 Text(

@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import com.example.telemetry.VehicleDataState
+import com.example.widget.WidgetReadings
+import com.example.widget.widgetSnapshot
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -42,16 +45,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothConnected
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.BluetoothSearching
-import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -72,8 +72,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -95,6 +93,7 @@ import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.components.liquidBounceClickable
 import com.example.ui.components.performTactileFeedback
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberFuel
 import com.example.ui.theme.AzureBright
 import com.example.ui.theme.AzureContainer
@@ -130,15 +129,11 @@ private enum class UnlockSensitivityTier(
 @Composable
 fun BleKeyScreen(
     vehicle: VehicleState,
+    readings: VehicleDataState,
     bleState: BleScannerState,
     requiredPermissions: Array<String>,
     unlockLogs: List<UnlockLog>,
-    findCarFlashActive: Boolean,
     widgetPinnedOnDesktop: Boolean,
-    onToggleLock: () -> Unit,
-    onToggleClimate: () -> Unit,
-    onToggleTrunk: () -> Unit,
-    onTriggerFindCar: () -> Unit,
     onPinWidget: () -> Unit,
     onPermissionsUpdated: () -> Unit,
     onToggleScan: () -> Unit,
@@ -228,12 +223,9 @@ fun BleKeyScreen(
             // Section 1: Compact Refined Liquid Glass Desktop Widget Studio
             CompactWidgetStudioCard(
                 vehicle = vehicle,
-                findCarFlashActive = findCarFlashActive,
+                data = WidgetReadings(readings.widgetSnapshot()),
+                desktopReadings = readings.desktopReadings,
                 widgetPinnedOnDesktop = widgetPinnedOnDesktop,
-                onToggleLock = onToggleLock,
-                onToggleClimate = onToggleClimate,
-                onToggleTrunk = onToggleTrunk,
-                onTriggerFindCar = onTriggerFindCar,
                 onPinWidget = onPinWidget
             )
 
@@ -598,12 +590,9 @@ fun BleKeyScreen(
 @Composable
 private fun CompactWidgetStudioCard(
     vehicle: VehicleState,
-    findCarFlashActive: Boolean,
+    data: WidgetReadings,
+    desktopReadings: Boolean,
     widgetPinnedOnDesktop: Boolean,
-    onToggleLock: () -> Unit,
-    onToggleClimate: () -> Unit,
-    onToggleTrunk: () -> Unit,
-    onTriggerFindCar: () -> Unit,
     onPinWidget: () -> Unit
 ) {
     LiquidGlassCard(
@@ -630,7 +619,7 @@ private fun CompactWidgetStudioCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "桌面快捷控车小组件",
+                        text = "桌面车况小组件",
                         style = MaterialTheme.typography.titleMedium,
                         color = InkPrimary,
                         fontWeight = FontWeight.SemiBold
@@ -693,16 +682,13 @@ private fun CompactWidgetStudioCard(
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(
-                                    if (vehicle.locked) AzurePrimary.copy(alpha = 0.14f)
-                                    else SignalEmerald.copy(alpha = 0.16f)
-                                )
+                                .background(AzureContainer)
                                 .padding(horizontal = 9.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = if (vehicle.locked) "已落锁" else "已解锁",
+                                text = stringResource(R.string.widget_read_only),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (vehicle.locked) AzurePrimary else SignalEmerald,
+                                color = AzurePrimary,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -715,12 +701,12 @@ private fun CompactWidgetStudioCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // Full-bleed 16:9 light-studio vehicle photo with subtle light-grey hairline border
+                        // Softly feathered 16:9 vehicle photo with subtle light-grey hairline border
                         Box(
                             modifier = Modifier
-                                .size(width = 148.dp, height = 83.dp)
+                                .weight(1.15f).height(83.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0xFFD5E5FA))
+                                .background(Color(0xFFEAF0F7))
                                 .border(1.dp, Color(0xFFCBD5E1), RoundedCornerShape(14.dp))
                         ) {
                             Image(
@@ -756,110 +742,35 @@ private fun CompactWidgetStudioCard(
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.Center
                         ) {
+                            Text(data.rangeLabel, style = MaterialTheme.typography.labelSmall, color = InkSecondary)
                             Text(
-                                text = "综合续航",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InkSecondary
+                                text = data.range,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = InkPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Row(
-                                verticalAlignment = Alignment.Bottom,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "${vehicle.totalRangeKm}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = InkPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "km",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InkSecondary,
-                                    modifier = Modifier.padding(bottom = 2.dp)
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "纯电 ${vehicle.evRangeKm}km",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = InkSecondary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "${vehicle.evBatteryPercent}%",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = AzurePrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                            Spacer(Modifier.height(3.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(CircleShape)
-                                    .background(AzurePrimary.copy(alpha = 0.16f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(
-                                            fraction = (vehicle.evBatteryPercent.coerceIn(0, 100) / 100f)
-                                        )
-                                        .height(5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(AzureBright, AzurePrimary)
-                                            )
-                                        )
-                                )
-                            }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CompactWidgetPreviewBtn(
-                            icon = if (vehicle.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-                            label = if (vehicle.locked) "已落锁" else "落锁",
-                            active = vehicle.locked,
-                            testTag = "widget_preview_lock",
-                            modifier = Modifier.weight(1f),
-                            onClick = onToggleLock
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WidgetRangePreview(
+                            label = stringResource(R.string.widget_ev_range), value = data.electric,
+                            progress = data.electricProgress, accent = AzurePrimary, track = AzureContainer,
+                            modifier = Modifier.weight(1f)
                         )
-                        CompactWidgetPreviewBtn(
-                            icon = Icons.Filled.AcUnit,
-                            label = if (vehicle.climateOn) "${vehicle.targetTempC}°C" else "空调",
-                            active = vehicle.climateOn,
-                            testTag = "widget_preview_climate",
-                            modifier = Modifier.weight(1f),
-                            onClick = onToggleClimate
-                        )
-                        CompactWidgetPreviewBtn(
-                            painter = painterResource(id = R.drawable.ic_widget_trunk),
-                            label = if (vehicle.trunkOpen) "关尾门" else "尾门",
-                            active = vehicle.trunkOpen,
-                            testTag = "widget_preview_trunk",
-                            modifier = Modifier.weight(1f),
-                            onClick = onToggleTrunk
-                        )
-                        CompactWidgetPreviewBtn(
-                            icon = Icons.Filled.FlashlightOn,
-                            label = "寻车",
-                            active = findCarFlashActive,
-                            testTag = "widget_preview_find",
-                            modifier = Modifier.weight(1f),
-                            onClick = onTriggerFindCar
+                        WidgetRangePreview(
+                            label = stringResource(R.string.widget_fuel_range), value = data.fuel,
+                            progress = data.fuelProgress, accent = AmberFuel, track = AmberContainer,
+                            modifier = Modifier.weight(1f)
                         )
                     }
+                    Text(
+                        text = data.bodyStatus, style = MaterialTheme.typography.labelSmall, color = InkSecondary,
+                        modifier = Modifier.clip(CircleShape).background(Color(0xFFEDF2F8))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
                 }
             }
 
@@ -897,7 +808,8 @@ private fun CompactWidgetStudioCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "小组件已添加到桌面，点击上方按钮可测试",
+                        text = if (desktopReadings) "已添加到桌面，点击小组件打开 App"
+                            else "已添加到桌面，实车车况未开启",
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                         color = InkSecondary,
                         maxLines = 1,
@@ -927,60 +839,28 @@ private fun CompactWidgetStudioCard(
 }
 
 @Composable
-private fun CompactWidgetPreviewBtn(
-    icon: ImageVector? = null,
-    painter: Painter? = null,
+private fun WidgetRangePreview(
     label: String,
-    active: Boolean,
-    testTag: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    value: String,
+    progress: Float,
+    accent: Color,
+    track: Color,
+    modifier: Modifier = Modifier
 ) {
-    val inactiveSlate = Color(0xFF1E293B)
-    val contentTint = if (active) AzurePrimary else inactiveSlate
-    val bgFill = if (active) AzureContainer else Color.White
-    val borderColor = if (active) AzurePrimary.copy(alpha = 0.24f) else Color(0x1A0F172A)
-
-    Column(
-        modifier = modifier
-            .height(46.dp)
-            .liquidBounceClickable(
-                shape = RoundedCornerShape(13.dp),
-                onClick = onClick
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = InkSecondary,
+                modifier = Modifier.weight(1f),
+                maxLines = 1
             )
-            .background(bgFill)
-            .border(
-                width = 1.dp,
-                color = borderColor,
-                shape = RoundedCornerShape(13.dp)
-            )
-            .testTag(testTag),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        if (painter != null) {
-            Icon(
-                painter = painter,
-                contentDescription = label,
-                tint = contentTint,
-                modifier = Modifier.size(17.dp)
-            )
-        } else if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentTint,
-                modifier = Modifier.size(16.dp)
-            )
+            Text(value, style = MaterialTheme.typography.labelSmall, color = InkPrimary, fontWeight = FontWeight.Bold)
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentTint,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1
-        )
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(track)) {
+            Box(Modifier.fillMaxWidth(progress).height(4.dp).clip(CircleShape).background(accent))
+        }
     }
 }
 

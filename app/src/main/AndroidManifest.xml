@@ -30,6 +30,7 @@
 
     <application
         android:allowBackup="true"
+        android:usesCleartextTraffic="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -51,10 +52,11 @@
 
         <receiver
             android:name=".widget.VehicleWidgetProvider"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="com.unikidd.garage.ACTION_TOGGLE_LOCK" />
                 <action android:name="com.unikidd.garage.ACTION_TOGGLE_CLIMATE" />
                 <action android:name="com.unikidd.garage.ACTION_TOGGLE_TRUNK" />

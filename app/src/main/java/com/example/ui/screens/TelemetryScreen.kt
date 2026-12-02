@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.material.icons.filled.Info
+import com.example.telemetry.VehicleDataState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -74,10 +76,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.tireReminderRange
 import com.example.model.DiagnosticItem
 import com.example.model.DiagnosticStatus
 import com.example.model.OfficialCarPaint
-import com.example.model.TireStatus
 import com.example.model.VehicleState
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
@@ -99,20 +101,25 @@ private val TpmsStageRadialCenter = Color(0xFFD8E9FC)
 private val TpmsStageRadialEdge = Color(0xFFCDE1F8)
 
 @Composable
-fun TelemetryScreen(
+internal fun TelemetryScreen(
     vehicle: VehicleState,
-    tires: List<TireStatus>,
+    readings: VehicleDataState,
+    tires: List<TireReading>,
     diagnosticItems: List<DiagnosticItem>,
     diagnosticScanning: Boolean,
     diagnosticProgress: Float,
     onRunDiagnosticScan: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    val voltage = readings.baseReading("batteryVoltage", sample12VVoltage)
+    val metrics = readings.energyMetrics()
     var showVehicleDetailsDialog by remember { mutableStateOf(false) }
 
     if (showVehicleDetailsDialog) {
         VehicleDetailsDialog(
             vehicle = vehicle,
+            readings = readings,
+            voltage = voltage,
             onDismiss = { showVehicleDetailsDialog = false }
         )
     }
@@ -136,14 +143,16 @@ fun TelemetryScreen(
             ) {
                 Column {
                     Text(
-                        text = "实时数据",
+                        text = "车辆数据",
                         style = MaterialTheme.typography.titleLarge,
                         color = InkPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "里程 ${vehicle.odometerKm} km · 综合 ${vehicle.totalRangeKm} km",
+                        text = "里程 " + readings.baseReading("totalOdometer", "${vehicle.odometerKm} km") +
+                            " · 综合 " + (metrics.combinedKm?.let { "${it.asQuantity()} km" }
+                                ?: if (readings.showSampleReadings) "${vehicle.totalRangeKm} km" else "—"),
                         style = MaterialTheme.typography.labelMedium,
                         color = InkSecondary
                     )
@@ -165,7 +174,7 @@ fun TelemetryScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "${vehicle.healthScore} 分",
+                            text = "${vehicle.healthScore} 分 · 演示",
                             style = MaterialTheme.typography.labelLarge,
                             color = SignalEmerald,
                             fontWeight = FontWeight.Bold
@@ -175,7 +184,7 @@ fun TelemetryScreen(
             }
 
             // Dual Animated Ring Gauges Card
-            DualRingTelemetryCard(vehicle = vehicle)
+            DualRingTelemetryCard(vehicle = vehicle, readings = readings)
 
             // Strictly Aligned 3-Metric Vitals Strip (uniform height + 2-line layout + single-source 12V)
             Row(
@@ -184,14 +193,14 @@ fun TelemetryScreen(
             ) {
                 MiniVitalGlassTile(
                     icon = Icons.Filled.BatteryChargingFull,
-                    label = "电池健康",
+                    label = "电池健康 · 演示",
                     value = "${vehicle.batteryHealthPercent}%",
                     tint = SignalEmerald,
                     modifier = Modifier.weight(1f)
                 )
                 MiniVitalGlassTile(
                     icon = Icons.Filled.OilBarrel,
-                    label = "机油寿命",
+                    label = "机油寿命 · 演示",
                     value = "${vehicle.oilLifePercent}%",
                     tint = AmberFuel,
                     modifier = Modifier.weight(1f)
@@ -199,7 +208,7 @@ fun TelemetryScreen(
                 MiniVitalGlassTile(
                     icon = Icons.Filled.Speed,
                     label = "12V 蓄电",
-                    value = "${String.format(Locale.US, "%.1f", vehicle.battery12vVolts)} V",
+                    value = voltage,
                     tint = AzurePrimary,
                     modifier = Modifier.weight(1f)
                 )
@@ -225,7 +234,7 @@ fun TelemetryScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "标准 2.3–2.8 bar",
+                            text = tireReminderRange,
                             style = MaterialTheme.typography.labelSmall,
                             color = InkSecondary
                         )
@@ -238,18 +247,18 @@ fun TelemetryScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         StatusGlassChip(
-                            label = if (vehicle.locked) "四门锁闭" else "车门未锁",
-                            ok = vehicle.locked,
+                            label = readings.lockReading(vehicle.locked),
+                            ok = readings.lockReading(vehicle.locked) in setOf("四门已锁", "已落锁"),
                             modifier = Modifier.weight(1f)
                         )
                         StatusGlassChip(
-                            label = if (vehicle.sunroofClosed) "天窗闭合" else "天窗开启",
-                            ok = vehicle.sunroofClosed,
+                            label = readings.openingReading("sunroof", "天窗", vehicle.sunroofClosed),
+                            ok = readings.openingReading("sunroof", "天窗", vehicle.sunroofClosed) == "天窗关闭",
                             modifier = Modifier.weight(1f)
                         )
                         StatusGlassChip(
-                            label = if (!vehicle.trunkOpen) "尾门闭合" else "尾门开启",
-                            ok = !vehicle.trunkOpen,
+                            label = readings.openingReading("trunk", "尾门", !vehicle.trunkOpen),
+                            ok = readings.openingReading("trunk", "尾门", !vehicle.trunkOpen) == "尾门关闭",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -512,7 +521,7 @@ fun TelemetryScreen(
                 )
             }
 
-            // Minimalist 6-System Diagnostic Report (linked to live TPMS >2.8 bar & single-source 12V)
+            // Minimalist 6-System Diagnostic Report (uses live tire pressures and 12V voltage)
             LiquidGlassCard(
                 cornerRadius = 24.dp,
                 modifier = Modifier.fillMaxWidth()
@@ -528,15 +537,18 @@ fun TelemetryScreen(
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    diagnosticItems.forEach { item ->
+                    diagnosticItems.map { displayDiagnostic(it, tires, voltage) }.forEach { item ->
                         val statusColor = when (item.status) {
                             DiagnosticStatus.NORMAL -> SignalEmerald
                             DiagnosticStatus.HIGH -> AmberFuel
                             DiagnosticStatus.WARNING -> CrimsonAlert
+                            DiagnosticStatus.UNKNOWN -> InkMuted
+                            DiagnosticStatus.OBSERVED -> AzurePrimary
                         }
                         val statusIcon = when (item.status) {
                             DiagnosticStatus.NORMAL -> Icons.Filled.CheckCircle
                             DiagnosticStatus.HIGH, DiagnosticStatus.WARNING -> Icons.Filled.Warning
+                            DiagnosticStatus.UNKNOWN, DiagnosticStatus.OBSERVED -> Icons.Filled.Info
                         }
 
                         Row(
@@ -586,10 +598,11 @@ fun TelemetryScreen(
 @Composable
 private fun VehicleDetailsDialog(
     vehicle: VehicleState,
+    readings: VehicleDataState,
+    voltage: String,
     onDismiss: () -> Unit
 ) {
     val paint = OfficialCarPaint.fromId(vehicle.paintColorId)
-    val voltageStr = String.format(Locale.US, "%.1f V", vehicle.battery12vVolts)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -604,15 +617,20 @@ private fun VehicleDetailsDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DetailKeyValueRow("车型版本", vehicle.modelName)
                 DetailKeyValueRow("车牌号码", vehicle.plateNumber)
-                DetailKeyValueRow("车辆识别代号 (VIN)", vehicle.vinCode)
+                DetailKeyValueRow("车辆识别代号 (VIN)", "未接入")
                 DetailKeyValueRow("官方车漆", "${paint.labelZh} · ${paint.finishLabelZh}")
                 DetailKeyValueRow("动力系统", "蓝鲸 NE1.5T · 30.74kWh iDD")
-                DetailKeyValueRow("当前总里程", "${vehicle.odometerKm} km")
-                DetailKeyValueRow("12V 蓄电池", voltageStr)
-                DetailKeyValueRow("下次建议保养", "30,000 km 或 6 个月后")
+                DetailKeyValueRow("当前总里程", readings.baseReading("totalOdometer", "${vehicle.odometerKm} km"))
+                DetailKeyValueRow("12V 蓄电池", voltage)
+                DetailKeyValueRow("保养记录", "未接入")
+                readings.base.value?.let { report ->
+                    report.fields.filterNot { it.key in setOf("totalOdometer", "batteryVoltage") }.forEach { field ->
+                        DetailKeyValueRow(field.label, report.detailReading(field.key))
+                    }
+                }
             }
         },
         confirmButton = {
@@ -655,7 +673,8 @@ private fun DetailKeyValueRow(
 }
 
 @Composable
-private fun DualRingTelemetryCard(vehicle: VehicleState) {
+private fun DualRingTelemetryCard(vehicle: VehicleState, readings: VehicleDataState) {
+    val metrics = readings.energyMetrics()
     LiquidGlassCard(
         cornerRadius = 24.dp,
         modifier = Modifier.fillMaxWidth()
@@ -668,18 +687,20 @@ private fun DualRingTelemetryCard(vehicle: VehicleState) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             TelemetryRingGauge(
-                title = "纯电电量",
-                percent = vehicle.evBatteryPercent.toInt(),
-                subValue = "${vehicle.evRangeKm} km · 30.7kWh",
+                title = "纯电续航",
+                value = readings.electricRange(vehicle.evRangeKm),
+                progress = if (readings.showSampleReadings) vehicle.evBatteryPercent.toFloat() / 100f else metrics.electricProgress,
+                subValue = if (readings.showSampleReadings) "演示续航" else metrics.electricShareText,
                 startColor = AzurePrimary,
                 endColor = AzureBright,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(12.dp))
             TelemetryRingGauge(
-                title = "燃油余量",
-                percent = vehicle.fuelPercent.toInt(),
-                subValue = "${vehicle.fuelRangeKm} km · 1.5T",
+                title = "燃油续航",
+                value = readings.baseReading("remainedOilMile", "${vehicle.fuelRangeKm} km"),
+                progress = if (readings.showSampleReadings) vehicle.fuelPercent.toFloat() / 100f else metrics.fuelProgress,
+                subValue = if (readings.showSampleReadings) "演示续航" else metrics.fuelShareText,
                 startColor = AmberFuel,
                 endColor = Color(0xFFF59E0B),
                 modifier = Modifier.weight(1f)
@@ -691,14 +712,15 @@ private fun DualRingTelemetryCard(vehicle: VehicleState) {
 @Composable
 private fun TelemetryRingGauge(
     title: String,
-    percent: Int,
+    value: String,
+    progress: Float,
     subValue: String,
     startColor: Color,
     endColor: Color,
     modifier: Modifier = Modifier
 ) {
     val sweep by animateFloatAsState(
-        targetValue = (percent.coerceIn(0, 100) / 100f) * 260f,
+        targetValue = progress.coerceIn(0f, 1f) * 260f,
         animationSpec = spring(stiffness = Spring.StiffnessVeryLow),
         label = "ring_sweep"
     )
@@ -739,7 +761,7 @@ private fun TelemetryRingGauge(
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "$percent%",
+                    text = value,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
@@ -857,22 +879,22 @@ private fun StatusGlassChip(
 
 @Composable
 private fun TireOverlayPod(
-    tire: TireStatus,
+    tire: TireReading,
     modifier: Modifier = Modifier
 ) {
     val pressureColor = when {
-        tire.isLow -> CrimsonAlert
-        tire.isHigh -> AmberFuel
+        (tire.status == TirePressureStatus.LOW) -> CrimsonAlert
+        (tire.status == TirePressureStatus.HIGH) -> AmberFuel
         else -> AzurePrimary
     }
     val podFill = when {
-        tire.isLow -> Color(0xF0FEF2F2)
-        tire.isHigh -> AmberContainer.copy(alpha = 0.90f)
+        (tire.status == TirePressureStatus.LOW) -> Color(0xF0FEF2F2)
+        (tire.status == TirePressureStatus.HIGH) -> AmberContainer.copy(alpha = 0.90f)
         else -> Color(0xEBFFFFFF)
     }
     val podBorder = when {
-        tire.isLow -> CrimsonAlert.copy(alpha = 0.40f)
-        tire.isHigh -> AmberFuel.copy(alpha = 0.45f)
+        (tire.status == TirePressureStatus.LOW) -> CrimsonAlert.copy(alpha = 0.40f)
+        (tire.status == TirePressureStatus.HIGH) -> AmberFuel.copy(alpha = 0.45f)
         else -> GlassBorderSolid
     }
 
@@ -895,15 +917,15 @@ private fun TireOverlayPod(
         ) {
             // Line 1: Position + Temperature (12sp, strict nowrap)
             Text(
-                text = "${tire.positionLabel} · ${tire.tempC}℃",
+                text = tire.positionLabel + " · " + (tire.tempC?.let { "$it℃" } ?: "—"),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
                 color = InkSecondary,
                 maxLines = 1,
                 softWrap = false
             )
-            // Line 2: Pressure in bar (16sp Bold, strict nowrap, >2.8 bar highlighted amber #F59E0B)
+            // Line 2: Pressure in bar with the shared reminder range
             Text(
-                text = String.format(Locale.US, "%.1f bar", tire.pressureBar),
+                text = tire.pressureText,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -915,3 +937,16 @@ private fun TireOverlayPod(
         }
     }
 }
+
+private fun displayDiagnostic(item: DiagnosticItem, tires: List<TireReading>, voltage: String): DiagnosticItem =
+    when (item.name) {
+        "四轮胎压监测" -> item.copy(detail = tireReminderRange, status = when {
+            tires.any { it.status == TirePressureStatus.HIGH } -> DiagnosticStatus.HIGH
+            tires.any { it.status == TirePressureStatus.LOW } -> DiagnosticStatus.WARNING
+            tires.size < 4 || tires.any { it.status == TirePressureStatus.UNKNOWN } -> DiagnosticStatus.UNKNOWN
+            else -> DiagnosticStatus.NORMAL
+        })
+        "12V 蓄电与蓝牙模块" -> item.copy(detail = "电压 $voltage",
+            status = if (voltage == "—") DiagnosticStatus.UNKNOWN else DiagnosticStatus.OBSERVED)
+        else -> item.copy(detail = item.detail + " · 演示")
+    }
